@@ -22,10 +22,7 @@
 #include <thread>
 #include <chrono>
 #include <mutex>
-#include <array>
 #include <cstdlib>
-#include <iostream>
-#include <streambuf>
 
 //==============================================================================
 struct PluginsUnitTestRunner    : public juce::UnitTestRunner,
@@ -273,74 +270,6 @@ static report_writer::Report toReport (PluginTests& test, const juce::Array<juce
 }
 
 //==============================================================================
-/** Tees std::cerr into a fixed-size buffer, keeping the most recent output, for
-    the lifetime of the object. The buffer never allocates, as it can be written
-    to from a plugin's process call while real-time checking is enabled.
-*/
-class StderrCapture  : private std::streambuf
-{
-public:
-    StderrCapture()     : original (std::cerr.rdbuf (this)) {}
-    ~StderrCapture() override   { std::cerr.rdbuf (original); }
-
-    /** Returns the most recent output, oldest first. */
-    juce::String getCaptured()
-    {
-        const std::scoped_lock sl (lock);
-
-        if (! wrapped)
-            return juce::String::fromUTF8 (buffer.data(), (int) writePos);
-
-        std::string s (buffer.data() + writePos, buffer.size() - writePos);
-        s.append (buffer.data(), writePos);
-        return juce::String::fromUTF8 (s.data(), (int) s.size());
-    }
-
-private:
-    std::streambuf* const original;
-    std::mutex lock;
-    std::array<char, 16384> buffer {};
-    size_t writePos = 0;
-    bool wrapped = false;
-
-    std::streamsize xsputn (const char* s, std::streamsize n) override
-    {
-        {
-            const std::scoped_lock sl (lock);
-
-            for (std::streamsize i = 0; i < n; ++i)
-            {
-                buffer[writePos] = s[i];
-
-                if (++writePos == buffer.size())
-                {
-                    writePos = 0;
-                    wrapped = true;
-                }
-            }
-        }
-
-        return original->sputn (s, n);
-    }
-
-    int_type overflow (int_type c) override
-    {
-        if (! traits_type::eq_int_type (c, traits_type::eof()))
-        {
-            const auto ch = traits_type::to_char_type (c);
-            xsputn (&ch, 1);
-        }
-
-        return traits_type::not_eof (c);
-    }
-
-    int sync() override
-    {
-        return original->pubsync();
-    }
-};
-
-//==============================================================================
 /** While one of these exists, a call to std::exit() (e.g. rtcheck's default
     response to a real-time violation) calls the given function before the
     process ends, so the log and report can still be written.
@@ -399,10 +328,9 @@ inline juce::Array<juce::UnitTestRunner::TestResult> runTests (PluginTests& test
     writeIncompleteReport ("Validation did not complete (crashed)");
 
     // If something calls std::exit() part way through (e.g. rtcheck on a real-time
-    // violation), flush the log and report the results so far, with the test that
-    // was running marked as failed along with the most recent stderr output (which
-    // includes rtcheck's stack trace). The exit code is left as it was.
-    StderrCapture stderrCapture;
+    // violation, after printing its stack trace to stderr), flush the log and report
+    // the results so far, with the test that was running marked as failed. The exit
+    // code is left as it was.
     ScopedUnexpectedExitHandler exitHandler ([&]
     {
         testRunner.stopTimeoutThread();
@@ -412,11 +340,7 @@ inline juce::Array<juce::UnitTestRunner::TestResult> runTests (PluginTests& test
         for (int i = 0; i < testRunner.getNumResults(); ++i)
             resultsSoFar.add (*testRunner.getResult (i));
 
-        const auto stderrOutput = stderrCapture.getCaptured().trim();
-        juce::String message ("*** FAILED: pluginval exited unexpectedly during this test");
-
-        if (stderrOutput.isNotEmpty())
-            message << "\n" << stderrOutput;
+        const juce::String message ("*** FAILED: pluginval exited unexpectedly during this test (see stderr for details)");
 
         if (resultsSoFar.isEmpty())
             resultsSoFar.add (juce::UnitTestRunner::TestResult ("pluginval", "Validation"));

@@ -35,7 +35,7 @@
 - Falsey flag environment variables now mean off (e.g. `SKIP_GUI_TESTS=0` no longer enables skipping)
 
 #### Fixes
-- A real-time violation found by `--rtcheck` (which ends the process) now still writes the log file and the `--junit-xml` / `--json-results` reports, with the results so far and the test that was running marked as failed with rtcheck's stack trace, instead of an empty log and a generic "crashed" report. The same applies to anything else that calls `std::exit()` during validation [#207]
+- A real-time violation found by `--rtcheck` (which ends the process) now still writes the log file and the `--junit-xml` / `--json-results` reports, with the results so far and the test that was running marked as failed (rtcheck's stack trace is printed to stderr), instead of an empty log and a generic "crashed" report. The same applies to anything else that calls `std::exit()` during validation [#207]
 - Fixed the crash handler so a backtrace is shown again when a plugin crashes, and made it async-signal-safe [#144]
 - Fixed false failures in the "Plugin state restoration" test where the first parameter was compared against the last value sent by a previous test rather than the plugin's own value
 - Fixed the "Plugin state restoration" test's exact binary state comparison never running. It was documented as running at strictness level 8 and above but checked the test's own level instead of the run's
