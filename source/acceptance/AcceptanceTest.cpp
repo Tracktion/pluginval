@@ -145,18 +145,50 @@ namespace
     };
 
     //==============================================================================
+    juce::MemoryBlock loadStateFile (const juce::File& file, const char* key)
+    {
+        if (! file.existsAsFile())
+            throw std::runtime_error ((juce::String (key) + " not found: " + file.getFullPathName()).toStdString());
+
+        juce::MemoryBlock data;
+        file.loadFileAsData (data);
+        return data;
+    }
+
     void applyState (juce::AudioPluginInstance& instance, const TestConfig& config)
     {
         // Binary state first (the full plugin state), then the parameter map as
         // overrides (see the precedence rule in the spec).
         if (const auto stateFile = config.getStateFile(); stateFile != juce::File())
-        {
-            if (! stateFile.existsAsFile())
-                throw std::runtime_error (("state.file not found: " + stateFile.getFullPathName()).toStdString());
+            callSetStateInformationOnMessageThreadIfVST3 (instance, loadStateFile (stateFile, "state.file"));
 
-            juce::MemoryBlock state;
-            stateFile.loadFileAsData (state);
-            callSetStateInformationOnMessageThreadIfVST3 (instance, state);
+        // A .vstpreset isn't a JUCE state blob, so it goes through the VST3 SDK's
+        // preset loader rather than setStateInformation (which would ignore it).
+        if (const auto presetFile = config.getStateVstPresetFile(); presetFile != juce::File())
+        {
+            const auto preset = loadStateFile (presetFile, "state.vstpreset");
+            auto* client = instance.getVST3Client();
+
+            if (client == nullptr)
+                throw std::runtime_error ("state.vstpreset can only be used with a VST3 plugin");
+
+            bool loaded = false;
+            callOnMessageThreadAndWait ([&] { loaded = client->setPreset (preset); });
+
+            if (! loaded)
+                throw std::runtime_error (("the plugin rejected the state.vstpreset file: " + presetFile.getFullPathName()).toStdString());
+        }
+
+        // An .aupreset is the AU's ClassInfo property list, which is exactly what
+        // the AU host's setStateInformation restores.
+        if (const auto presetFile = config.getStateAuPresetFile(); presetFile != juce::File())
+        {
+            const auto preset = loadStateFile (presetFile, "state.aupreset");
+
+            if (instance.getAudioUnitClient() == nullptr)
+                throw std::runtime_error ("state.aupreset can only be used with an Audio Unit plugin");
+
+            instance.setStateInformation (preset.getData(), (int) preset.getSize());
         }
 
         for (const auto& [key, value] : config.stateParameters)
@@ -316,8 +348,12 @@ namespace
             if (input->contains ("midi"))  (*input)["midi"]  = hashFile (config.getInputMidiFile()).toStdString();
         }
 
-        if (auto state = j.find ("state"); state != j.end() && state->contains ("file"))
-            (*state)["file"] = hashFile (config.getStateFile()).toStdString();
+        if (auto state = j.find ("state"); state != j.end())
+        {
+            if (state->contains ("file"))      (*state)["file"]      = hashFile (config.getStateFile()).toStdString();
+            if (state->contains ("vstpreset")) (*state)["vstpreset"] = hashFile (config.getStateVstPresetFile()).toStdString();
+            if (state->contains ("aupreset"))  (*state)["aupreset"]  = hashFile (config.getStateAuPresetFile()).toStdString();
+        }
 
         const auto dump = j.dump();
         return toHex (XXH3_64bits (dump.data(), dump.size()));

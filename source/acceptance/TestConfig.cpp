@@ -60,10 +60,12 @@ void to_json (nlohmann::ordered_json& j, const TestConfig& c)
     if (! c.reference.empty())
         j["reference"] = c.reference;
 
-    if (! c.stateFile.empty() || ! c.stateParameters.empty())
+    if (! c.stateFile.empty() || ! c.stateVstPreset.empty() || ! c.stateAuPreset.empty() || ! c.stateParameters.empty())
     {
         auto state = nlohmann::ordered_json::object();
-        if (! c.stateFile.empty()) state["file"] = c.stateFile;
+        if (! c.stateFile.empty())      state["file"]      = c.stateFile;
+        if (! c.stateVstPreset.empty()) state["vstpreset"] = c.stateVstPreset;
+        if (! c.stateAuPreset.empty())  state["aupreset"]  = c.stateAuPreset;
 
         if (! c.stateParameters.empty())
         {
@@ -109,7 +111,9 @@ void from_json (const nlohmann::ordered_json& j, TestConfig& c)
     c.inputAudio = getNestedString (j, "input", "audio");
     c.inputMidi  = getNestedString (j, "input", "midi");
 
-    c.stateFile = getNestedString (j, "state", "file");
+    c.stateFile      = getNestedString (j, "state", "file");
+    c.stateVstPreset = getNestedString (j, "state", "vstpreset");
+    c.stateAuPreset  = getNestedString (j, "state", "aupreset");
 
     if (auto state = j.find ("state"); state != j.end() && state->is_object())
         if (auto params = state->find ("parameters"); params != state->end() && params->is_object())
@@ -139,6 +143,10 @@ void from_json (const nlohmann::ordered_json& j, TestConfig& c)
     // by the runner once any override has been applied.)
     if (c.name.empty() && c.reference.empty())
         fail ("name or reference is required");
+
+    // Each of these is a full plugin state, so only one can be applied
+    if ((c.stateFile.empty() ? 0 : 1) + (c.stateVstPreset.empty() ? 0 : 1) + (c.stateAuPreset.empty() ? 0 : 1) > 1)
+        fail ("only one of state.file, state.vstpreset and state.aupreset can be given");
 
     if (! std::isfinite (c.sampleRate) || c.sampleRate <= 0.0)
         fail ("sample_rate must be a positive number");
@@ -234,6 +242,8 @@ juce::File TestConfig::getDiffFile() const
 juce::File TestConfig::getInputAudioFile() const { return resolveAgainstConfigDir (inputAudio); }
 juce::File TestConfig::getInputMidiFile() const  { return resolveAgainstConfigDir (inputMidi); }
 juce::File TestConfig::getStateFile() const      { return resolveAgainstConfigDir (stateFile); }
+juce::File TestConfig::getStateVstPresetFile() const { return resolveAgainstConfigDir (stateVstPreset); }
+juce::File TestConfig::getStateAuPresetFile() const  { return resolveAgainstConfigDir (stateAuPreset); }
 
 //==============================================================================
 std::vector<TestConfig> TestConfig::loadFromFile (const juce::File& file)
