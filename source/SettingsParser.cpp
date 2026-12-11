@@ -507,10 +507,25 @@ Precedence (lowest to highest): defaults, environment variables, --config, comma
         return result;
     }
 
+    static bool hasUriScheme (const juce::String& s)
+    {
+        // RFC 3986: scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) followed by ':'.
+        // A single-letter scheme is a Windows drive letter (C:\...), so needs at least two.
+        const auto colon = s.indexOfChar (':');
+
+        return colon >= 2
+            && juce::CharacterFunctions::isLetter (s[0])
+            && s.substring (0, colon).containsOnly ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-.");
+    }
+
     juce::String resolvePluginPath (const juce::String& raw)
     {
         // Resolve relative/home paths against the working directory. Absolute
-        // paths and bare component IDs (no '.' or '~') are left untouched.
+        // paths, URIs (e.g. LV2 plugin URIs such as urn:... or https://...) and
+        // bare component IDs (no '.' or '~') are left untouched.
+        if (hasUriScheme (raw))
+            return raw;
+
         if (raw.contains ("~") || raw.contains ("."))
             return juce::File::getCurrentWorkingDirectory().getChildFile (raw).getFullPathName();
 
