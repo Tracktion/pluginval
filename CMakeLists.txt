@@ -76,7 +76,8 @@ CPMAddPackage(
     DOWNLOAD_ONLY YES)
 
 if(PLUGINVAL_ENABLE_RTCHECK)
-    CPMAddPackage("gh:Tracktion/rtcheck#main")
+    # TODO: switch back to #main once Tracktion/rtcheck#2 (set_error_handler) is merged
+    CPMAddPackage("gh:Tracktion/rtcheck#feature/error-handler")
 endif()
 
 # Only fetch JUCE when top-level (when used as dependency, JUCE is already available)
