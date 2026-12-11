@@ -22,6 +22,7 @@
 #include <thread>
 #include <chrono>
 #include <mutex>
+#include <cstdlib>
 
 //==============================================================================
 struct PluginsUnitTestRunner    : public juce::UnitTestRunner,
@@ -53,6 +54,17 @@ struct PluginsUnitTestRunner    : public juce::UnitTestRunner,
     juce::FileOutputStream* getOutputFileStream() const
     {
         return outputStream.get();
+    }
+
+    /** Flushes the log file, for when the process is about to end without
+        destroying the runner (e.g. std::exit() part way through a test).
+    */
+    void flushLog()
+    {
+        const std::scoped_lock sl (outputStreamLock);
+
+        if (outputStream)
+            outputStream->flush();
     }
 
     /** Stops the timeout thread. Call once the tests have finished so a timeout
@@ -258,6 +270,38 @@ static report_writer::Report toReport (PluginTests& test, const juce::Array<juce
 }
 
 //==============================================================================
+/** While one of these exists, a call to std::exit() (e.g. rtcheck's default
+    response to a real-time violation) calls the given function before the
+    process ends, so the log and report can still be written.
+*/
+class ScopedUnexpectedExitHandler
+{
+public:
+    explicit ScopedUnexpectedExitHandler (std::function<void()> fn)
+        : onExit (std::move (fn))
+    {
+        static const bool registered = [] { return std::atexit (handleExit) == 0; }();
+        juce::ignoreUnused (registered);
+        active = this;
+    }
+
+    ~ScopedUnexpectedExitHandler()
+    {
+        active = nullptr;
+    }
+
+private:
+    std::function<void()> onExit;
+    static inline std::atomic<ScopedUnexpectedExitHandler*> active { nullptr };
+
+    static void handleExit()
+    {
+        if (auto* h = active.exchange (nullptr))
+            h->onExit();
+    }
+};
+
+//==============================================================================
 //==============================================================================
 inline int getNumFailures (juce::Array<juce::UnitTestRunner::TestResult> results);
 
@@ -282,6 +326,35 @@ inline juce::Array<juce::UnitTestRunner::TestResult> runTests (PluginTests& test
 
     // Written up front so a crash can't leave a stale (or missing) report behind
     writeIncompleteReport ("Validation did not complete (crashed)");
+
+    // If something calls std::exit() part way through (e.g. rtcheck on a real-time
+    // violation, after printing its stack trace to stderr), flush the log and report
+    // the results so far, with the test that was running marked as failed. The exit
+    // code is left as it was.
+    ScopedUnexpectedExitHandler exitHandler ([&]
+    {
+        testRunner.stopTimeoutThread();
+
+        juce::Array<juce::UnitTestRunner::TestResult> resultsSoFar;
+
+        for (int i = 0; i < testRunner.getNumResults(); ++i)
+            resultsSoFar.add (*testRunner.getResult (i));
+
+        const juce::String message ("*** FAILED: pluginval exited unexpectedly during this test (see stderr for details)");
+
+        if (resultsSoFar.isEmpty())
+            resultsSoFar.add (juce::UnitTestRunner::TestResult ("pluginval", "Validation"));
+
+        auto& current = resultsSoFar.getReference (resultsSoFar.size() - 1);
+        current.failures++;
+        current.messages.add (message);
+        current.endTime = juce::Time::getCurrentTime();
+
+        testRunner.logMessage (message);
+        testRunner.flushLog();
+
+        report_writer::write (toReport (test, resultsSoFar), options.junitXmlFile, options.jsonResultsFile);
+    });
 
     juce::Array<juce::UnitTest*> testsToRun;
     testsToRun.add (&test);
