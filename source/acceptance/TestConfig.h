@@ -58,6 +58,8 @@ struct TestConfig
     std::string inputMidi;                         /**< input.midi: path to a .mid file, or empty for none. */
     std::string reference;                         /**< The golden file. Empty -> derived from name. */
     std::string stateFile;                         /**< state.file: binary getStateInformation blob. */
+    std::string stateVstPreset;                    /**< state.vstpreset: a VST3 .vstpreset file (VST3 plugins only). */
+    std::string stateAuPreset;                     /**< state.aupreset: an AU .aupreset file (AU plugins only). */
     std::vector<std::pair<std::string, double>> stateParameters; /**< state.parameters: name-or-index -> normalised value, in file order. */
     double sampleRate = 44100.0;
     int blockSize = 512;
@@ -96,6 +98,12 @@ struct TestConfig
 
     /** Resolved state file, or an empty File if none. */
     juce::File getStateFile() const;
+
+    /** Resolved .vstpreset file, or an empty File if none. */
+    juce::File getStateVstPresetFile() const;
+
+    /** Resolved .aupreset file, or an empty File if none. */
+    juce::File getStateAuPresetFile() const;
 
     /** The effective test name (explicit, or the reference's basename). */
     juce::String getName() const;

@@ -21,6 +21,7 @@ set(acceptance_cases
     sine-440        # state.parameters path (waveform/frequency/gain by name)
     square-220      # state.parameters path, bit-exact square wave
     square-state    # state.file (setStateInformation) + parameter override precedence
+    square-vstpreset # state.vstpreset (VST3 setPreset) + parameter override precedence
     gain-half       # input.audio effect path: gain a full-height sine, length from input
     playhead-120)   # fixed-playhead path: probe writes the host transport into the output
 

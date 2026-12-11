@@ -144,7 +144,9 @@ member names verbatim). Missing keys still fall back to the defaults.
 | `input.audio` | string | none | Path to an input audio file (WAV/AIFF/FLAC via `AudioFormatManager`). Used for effects. Its sample rate must equal `sample_rate`. File channel N feeds plugin input channel N; a mono file feeds channel 0 only (deliberately not duplicated). |
 | `input.midi` | string | none | Path to a `.mid` file (`juce::MidiFile`). Used for instruments. Meta events are skipped. |
 | `reference` | string | `<dir-of-config>/<name>.wav` | The golden file. Absent -> record mode; present -> compare mode. |
-| `state.file` | string | none | Binary blob from `getStateInformation`, applied via the VST3-safe helper. |
+| `state.file` | string | none | Binary blob from the hosted instance's `getStateInformation`, applied via the VST3-safe helper. |
+| `state.vstpreset` | string | none | A `.vstpreset` file, applied via `getVST3Client()->setPreset()` on the message thread. VST3 only. |
+| `state.aupreset` | string | none | An `.aupreset` file (the AU's ClassInfo plist), applied via `setStateInformation`, which JUCE's AU host passes to `kAudioUnitProperty_ClassInfo`. AU only. |
 | `state.parameters` | object | none | `name-or-index -> normalised value`, applied in file order (parsed with `nlohmann::ordered_json`). Applied after `state.file` if both are given. Digits-only keys are indices; otherwise the format's parameter ID, then the display name, case-insensitively. |
 | `sample_rate` | number | 44100 | Single value (not a list, unlike validate). Must be positive and finite. |
 | `block_size` | number | 512 | Single value, 1 to 65536. |
@@ -155,7 +157,8 @@ member names verbatim). Missing keys still fall back to the defaults.
 
 ### State precedence
 
-If both `state.file` and `state.parameters` are present, the binary state is
+Only one of `state.file`, `state.vstpreset` and `state.aupreset` may be given,
+as each is a full plugin state. If one of them and `state.parameters` are present, the binary state is
 applied **first** (it represents the full plugin state), then the parameter map
 is applied on top as overrides.
 
@@ -335,11 +338,13 @@ tests/acceptance/
   sine-440.json.in        // tone gen, waveform=sine,  state.parameters
   square-220.json.in      // tone gen, waveform=square, state.parameters, bit-exact
   square-state.json.in    // tone gen, state.file blob + a gain parameter override
+  square-vstpreset.json.in // tone gen, state.vstpreset + a gain parameter override
   gain-half.json.in       // gain effect, input.audio = a full-height sine, bit-exact
   playhead-120.json.in    // playhead probe, fixed transport (bpm 120, 4/4), bit-exact
   inputs/sine-full.wav    // checked-in input for gain-half (±1.0 sine)
   refs/<case>.wav (+ .wav.json)   // checked-in references + sidecar manifests
-  refs/square-state.state         // checked-in getStateInformation blob
+  refs/square-state.state         // checked-in getStateInformation blob (host-side)
+  refs/square-vstpreset.vstpreset // the same state as a .vstpreset
 ```
 
 The configs are checked-in **templates** (`*.json.in`): the plugin artefact
@@ -351,14 +356,17 @@ stable enough to commit - a first smoke test of cross-platform portability for
 the `sample` comparator and the baseline for future comparators (`spectrum`,
 `crosscorr`, …).
 
-The five cases cover the distinct render paths:
+The six cases cover the distinct render paths:
 
 - **`sine-440` / `square-220`** - the `state.parameters` (name/index → normalised
   value) path. `square-220` compares bit-exact (`"sample": 0`).
 - **`square-state`** - the binary `state.file` (`setStateInformation`) path,
   plus a `state.parameters` `gain` override on top, exercising the
-  state-then-parameters precedence of §4. The blob is captured once and checked
-  in alongside its reference WAV.
+  state-then-parameters precedence of §4. The blob is captured once (from the
+  JUCE-hosted instance, so the VST3 host accepts it) and checked in alongside its
+  reference WAV.
+- **`square-vstpreset`** - the same state as `square-state` but as a `.vstpreset`
+  (`state.vstpreset`, VST3 `setPreset`), so its reference matches `square-state`'s.
 - **`gain-half`** - the **`input.audio`** effect path: a second dogfood plugin
   (`tests/test_plugins/gain/`, a deterministic gain effect) gains a checked-in
   full-height (±1.0) sine by 0.5 and is compared bit-exact (0.5 is exact in

@@ -807,6 +807,24 @@ struct CommandLineTests : public juce::UnitTest
             expectEquals (comparison["sample"].get<double>(), 1.0 / 32768.0);
         }
 
+        beginTest ("Acceptance TestConfig preset files");
+        {
+            const auto vst3 = nlohmann::ordered_json::parse (R"({ "name": "t", "plugin": "P.vst3", "state": { "vstpreset": "presets/a.vstpreset" } })")
+                                .get<acceptance::TestConfig>();
+            expectEquals (juce::String (vst3.stateVstPreset), juce::String ("presets/a.vstpreset"));
+            expect (vst3.stateFile.empty() && vst3.stateAuPreset.empty());
+
+            const auto au = nlohmann::ordered_json::parse (R"({ "name": "t", "plugin": "P.component", "state": { "aupreset": "a.aupreset" } })")
+                              .get<acceptance::TestConfig>();
+            expectEquals (juce::String (au.stateAuPreset), juce::String ("a.aupreset"));
+
+            // Round-trips through to_json (which also feeds the reference's config hash)
+            nlohmann::ordered_json j;
+            to_json (j, au);
+            expectEquals (juce::String (j["state"]["aupreset"].get<std::string>()), juce::String ("a.aupreset"));
+            expect (! j["state"].contains ("file") && ! j["state"].contains ("vstpreset"));
+        }
+
         beginTest ("Acceptance TestConfig omitted render_duration and explicit comparison");
         {
             const auto json = R"({
@@ -901,6 +919,12 @@ struct CommandLineTests : public juce::UnitTest
             expect (rejects (R"({ "name": "t", "plugin": "P.vst3", "render_duration": "1" })"), "string render_duration");
             expect (rejects (R"({ "name": "t", "plugin": "P.vst3", "render_duration": 1e6, "sample_rate": 48000 })"),
                     "render_duration * sample_rate overflowing int");
+            expect (! rejects (R"({ "name": "t", "plugin": "P.vst3", "state": { "vstpreset": "p.vstpreset", "parameters": { "Mix": 0.5 } } })"),
+                    "a preset file with parameter overrides");
+            expect (rejects (R"({ "name": "t", "plugin": "P.vst3", "state": { "file": "p.state", "vstpreset": "p.vstpreset" } })"),
+                    "more than one state file");
+            expect (rejects (R"({ "name": "t", "plugin": "P.component", "state": { "vstpreset": "p.vstpreset", "aupreset": "p.aupreset" } })"),
+                    "more than one preset file");
         }
 
         beginTest ("Acceptance sample comparator fails on NaN");
