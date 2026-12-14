@@ -172,6 +172,13 @@ struct CommandLineTests : public juce::UnitTest
             expectEquals (juce::String (parse ("--validate MyPluginID").validatePath), juce::String ("MyPluginID"));
         }
 
+        beginTest ("Doesn't alter plugin URIs");
+        {
+            expectEquals (juce::String (parse ("--validate urn:yup.audio.Prism").validatePath), juce::String ("urn:yup.audio.Prism"));
+            expectEquals (juce::String (parse ("--validate https://example.com/plugins/eg-amp.lv2").validatePath),
+                          juce::String ("https://example.com/plugins/eg-amp.lv2"));
+        }
+
         beginTest ("Allows for other options after explicit --validate");
         {
             const auto currentDir = juce::File::getCurrentWorkingDirectory();
