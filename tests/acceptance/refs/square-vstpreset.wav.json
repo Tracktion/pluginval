@@ -1,0 +1,23 @@
+{
+  "config_hash": "910023533e6006f1",
+  "created_on": {
+    "arch": "arm64",
+    "date": "2026-12-11T17:59:42.570Z",
+    "os": "Mac OSX 26.7.3"
+  },
+  "plugin": {
+    "format": "VST3",
+    "manufacturer": "Tracktion",
+    "name": "pluginval Tone Generator",
+    "uid": "VST3-pluginval Tone Generator-b3135203-d8b77bc7",
+    "version": "2.0.0"
+  },
+  "pluginval_version": "2.0.0",
+  "render": {
+    "block_size": 512,
+    "length_seconds": 0.25,
+    "num_channels": 2,
+    "num_samples": 12000,
+    "sample_rate": 48000.0
+  }
+}

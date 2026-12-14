@@ -49,7 +49,10 @@ JSON keys are `snake_case`. The most useful fields:
 | `plugin` | Path to the plugin (or an AU identifier). **Required**, unless `--plugin` is given on the command line. |
 | `input.audio` / `input.midi` | Input files to feed it. Omit both for silence (e.g. instruments driven only by MIDI, or generators). The audio file's sample rate must match `sample_rate`. Each file channel feeds the plugin input channel with the same index: a mono file feeds channel 0 only (it isn't duplicated), and extra channels on either side are silent / ignored. MIDI meta events (tempo, track names) aren't sent to the plugin. |
 | `state.parameters` | A map of parameter → **normalised** value (`0` to `1`), applied before rendering, **in file order**. A key of digits only is a parameter index; otherwise it matches the format's parameter ID, then the display name (case-insensitively). |
-| `state.file` | A binary `getStateInformation` blob to restore first (e.g. a captured preset). Applied before `state.parameters`. |
+| `state.file` | A binary state blob to restore first, as returned by `getStateInformation` on a **JUCE-hosted** instance of the plugin (for a VST3 that's JUCE's host-side wrapper of the plugin's state, not the plugin's own `getStateInformation` data, which is silently ignored). Applied before `state.parameters`. |
+| `state.vstpreset` | A VST3 `.vstpreset` file (e.g. saved from a DAW) to restore first, loaded through the VST3 SDK's preset loader. VST3 plugins only. Applied before `state.parameters`. |
+| `state.aupreset` | An AU `.aupreset` file (e.g. saved from a DAW) to restore first. Audio Unit plugins only. Applied before `state.parameters`. |
+| | Only one of `state.file`, `state.vstpreset` and `state.aupreset` can be given. Prefer a preset file for state saved from a DAW. |
 | `reference` | The golden `.wav`. Defaults to `<name>.wav` next to the config. |
 | `sample_rate` / `block_size` | Default `44100` / `512`. `sample_rate` must be positive; `block_size` must be 1 to 65536. |
 | `render_duration` | Seconds to render (positive). If omitted, the input audio's length is used. |
