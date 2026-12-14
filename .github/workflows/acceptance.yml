@@ -41,6 +41,9 @@ jobs:
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
+          # The runner image's Microsoft apt repo can be unreachable (403), which
+          # fails `apt-get update`; nothing installed below comes from it.
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y \
             libasound2-dev libx11-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev \
