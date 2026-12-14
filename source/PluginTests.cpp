@@ -17,6 +17,81 @@
 #include "TestUtilities.h"
 #include <random>
 #include <cassert>
+#include <mutex>
+#include <optional>
+
+#if PLUGINVAL_ENABLE_RTCHECK
+ #include <rtcheck.h>
+#endif
+
+//==============================================================================
+namespace
+{
+   #if PLUGINVAL_ENABLE_RTCHECK
+    /** While one of these exists, rtcheck carries on after a real-time violation
+        instead of exiting, and the violations are collected so they can be reported
+        as failures of the test that was running.
+    */
+    class ScopedRealtimeViolationCollector
+    {
+    public:
+        ScopedRealtimeViolationCollector()
+        {
+            rtc::set_error_handler (record, this);
+            rtc::set_error_mode (rtc::error_mode::cont);
+        }
+
+        ~ScopedRealtimeViolationCollector()
+        {
+            rtc::set_error_mode (rtc::error_mode::exit);
+            rtc::set_error_handler (nullptr);
+        }
+
+        /** Returns a failure message describing the violations since the last call,
+            or an empty string if there were none.
+        */
+        juce::String takeFailureMessage()
+        {
+            const std::scoped_lock sl (lock);
+
+            if (numViolations == 0)
+                return {};
+
+            auto message = "Real-time violation: " + firstFunction + " called in a real-time context";
+
+            if (numViolations > 1)
+                message << " (" << numViolations << " violations, the first is shown)";
+
+            message << ". Stack trace:\n" << firstStackTrace;
+
+            numViolations = 0;
+            firstFunction = {};
+            firstStackTrace = {};
+
+            return message;
+        }
+
+    private:
+        std::mutex lock;
+        int numViolations = 0;
+        juce::String firstFunction, firstStackTrace;
+
+        // Called by rtcheck on the violating thread, inside a non-real-time context,
+        // so it's safe to allocate and lock here
+        static void record (const rtc::violation& v, void* userData)
+        {
+            auto& c = *static_cast<ScopedRealtimeViolationCollector*> (userData);
+            const std::scoped_lock sl (c.lock);
+
+            if (c.numViolations++ == 0)
+            {
+                c.firstFunction = v.function_name;
+                c.firstStackTrace = v.stack_trace;
+            }
+        }
+    };
+   #endif
+}
 
 juce::String getDisplayString (RealtimeCheck rtc)
 {
@@ -179,6 +254,13 @@ void PluginTests::testType (const juce::PluginDescription& pd)
             juce::Thread::sleep (150);
             auto r = getRandom();
 
+           #if PLUGINVAL_ENABLE_RTCHECK
+            std::optional<ScopedRealtimeViolationCollector> realtimeViolations;
+
+            if (options.realtimeCheck != RealtimeCheck::disabled)
+                realtimeViolations.emplace();
+           #endif
+
             for (int testRun = 0; testRun < options.numRepeats; ++testRun)
             {
                 if (options.numRepeats > 1)
@@ -215,6 +297,12 @@ void PluginTests::testType (const juce::PluginDescription& pd)
                     {
                         t->runTest (*this, *instance);
                     }
+
+                   #if PLUGINVAL_ENABLE_RTCHECK
+                    if (realtimeViolations)
+                        if (const auto message = realtimeViolations->takeFailureMessage(); message.isNotEmpty())
+                            expect (false, message);
+                   #endif
 
                     logVerboseMessage ("\nTime taken to run test: " + sw2.getDescription());
                 }

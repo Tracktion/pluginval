@@ -76,7 +76,8 @@ CPMAddPackage(
     DOWNLOAD_ONLY YES)
 
 if(PLUGINVAL_ENABLE_RTCHECK)
-    CPMAddPackage("gh:Tracktion/rtcheck#main")
+    # Pinned to a commit with set_error_handler (Tracktion/rtcheck#2)
+    CPMAddPackage("gh:Tracktion/rtcheck#1439c05af2f92a7e0dd218a337d132e39f4f155a")
 endif()
 
 # Only fetch JUCE when top-level (when used as dependency, JUCE is already available)

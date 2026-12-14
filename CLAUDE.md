@@ -459,6 +459,8 @@ Use the `RTC_REALTIME_CONTEXT_IF_ENABLED` macro around `processBlock` calls:
 }
 ```
 
+When real-time checking is on, `PluginTests::testType()` sets rtcheck to `error_mode::cont` with an error handler (`ScopedRealtimeViolationCollector` in `PluginTests.cpp`). Violations are collected while each test runs and reported afterwards as one failure of that test (the first stack trace plus a count), so validation continues instead of rtcheck exiting the process.
+
 ## Code Conventions
 
 ### Style
