@@ -140,12 +140,36 @@ namespace
         return filters;
     }
 
+    // JUCE 9.0.6 removed LookAndFeel::createAlertWindow, so this builds the same window
+    std::shared_ptr<juce::AlertWindow> createQuestionWindow (const juce::String& title, const juce::String& message,
+                                                             const juce::String& button1, const juce::String& button2,
+                                                             const juce::String& button3 = {})
+    {
+        auto aw = std::make_shared<juce::AlertWindow> (title, message, juce::AlertWindow::QuestionIcon);
+
+        const auto shortcutFor = [] (const juce::String& text) { return juce::KeyPress ((int) juce::CharacterFunctions::toLowerCase (text[0]), 0, 0); };
+        const auto shortcut1 = shortcutFor (button1);
+        const auto shortcut2 = shortcutFor (button2) == shortcut1 ? juce::KeyPress() : shortcutFor (button2);
+
+        if (button3.isEmpty())
+        {
+            aw->addButton (button1, 1, juce::KeyPress (juce::KeyPress::returnKey), shortcut1);
+            aw->addButton (button2, 0, juce::KeyPress (juce::KeyPress::escapeKey), shortcut2);
+        }
+        else
+        {
+            aw->addButton (button1, 1, shortcut1);
+            aw->addButton (button2, 2, shortcut2);
+            aw->addButton (button3, 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        }
+
+        return aw;
+    }
+
     void showPluginFilterDialog()
     {
         const juce::String message = TRANS("Enter plugin names to scan for (comma-separated).\nOnly plugins containing these names will be scanned.");
-        std::shared_ptr<juce::AlertWindow> aw (juce::LookAndFeel::getDefaultLookAndFeel().createAlertWindow (TRANS("Set Plugin Name Filter"), message,
-                                                                                                 TRANS("OK"), TRANS("Clear"), TRANS("Cancel"),
-                                                                                                 juce::AlertWindow::QuestionIcon, 3, nullptr));
+        auto aw = createQuestionWindow (TRANS("Set Plugin Name Filter"), message, TRANS("OK"), TRANS("Clear"), TRANS("Cancel"));
         aw->addTextEditor ("filter", getPluginNameFilter());
         aw->enterModalState (true, juce::ModalCallbackFunction::create ([aw] (int res)
                                                                   {
@@ -209,9 +233,7 @@ namespace
     void showRandomSeedDialog()
     {
         const juce::String message = TRANS("Set the random seed to use for the tests, useful for replicating issues");
-        std::shared_ptr<juce::AlertWindow> aw (juce::LookAndFeel::getDefaultLookAndFeel().createAlertWindow (TRANS("Set Random Seed"), message,
-                                                                                                 TRANS("OK"), TRANS("Cancel"), juce::String(),
-                                                                                                 juce::AlertWindow::QuestionIcon, 2, nullptr));
+        auto aw = createQuestionWindow (TRANS("Set Random Seed"), message, TRANS("OK"), TRANS("Cancel"));
         aw->addTextEditor ("randomSeed",juce::String (getRandomSeed()));
         aw->enterModalState (true, juce::ModalCallbackFunction::create ([aw] (int res)
                                                                   {
@@ -230,9 +252,7 @@ namespace
     void showTimeoutDialog()
     {
         const juce::String message = TRANS("Set the duration in milliseconds after which to kill the validation if there has been no output from it");
-        std::shared_ptr<juce::AlertWindow> aw (juce::LookAndFeel::getDefaultLookAndFeel().createAlertWindow (TRANS("Set Timeout (ms)"), message,
-                                                                                                 TRANS("OK"), TRANS("Cancel"), juce::String(),
-                                                                                                 juce::AlertWindow::QuestionIcon, 2, nullptr));
+        auto aw = createQuestionWindow (TRANS("Set Timeout (ms)"), message, TRANS("OK"), TRANS("Cancel"));
         aw->addTextEditor ("timeoutMs",juce::String (getTimeoutMs()));
         aw->enterModalState (true, juce::ModalCallbackFunction::create ([aw] (int res)
                                                                   {
@@ -245,9 +265,7 @@ namespace
     void showNumRepeatsDialog()
     {
         const juce::String message = TRANS("Set the number of times the tests will be repeated");
-        std::shared_ptr<juce::AlertWindow> aw (juce::LookAndFeel::getDefaultLookAndFeel().createAlertWindow (TRANS("Set Number of Repeats"), message,
-                                                                                                 TRANS("OK"), TRANS("Cancel"), juce::String(),
-                                                                                                 juce::AlertWindow::QuestionIcon, 2, nullptr));
+        auto aw = createQuestionWindow (TRANS("Set Number of Repeats"), message, TRANS("OK"), TRANS("Cancel"));
         aw->addTextEditor ("repeats",juce::String (getNumRepeats()));
         aw->enterModalState (true, juce::ModalCallbackFunction::create ([aw] (int res)
                                                                   {
@@ -267,9 +285,7 @@ namespace
         else
             message << "\n\n" << "\"None set\"";
 
-        std::shared_ptr<juce::AlertWindow> aw (juce::LookAndFeel::getDefaultLookAndFeel().createAlertWindow (TRANS("Set Log File Directory"), message,
-                                                                                                 TRANS("Choose dir"), TRANS("Don't save logs"), TRANS("Cancel"),
-                                                                                                 juce::AlertWindow::QuestionIcon, 3, nullptr));
+        auto aw = createQuestionWindow (TRANS("Set Log File Directory"), message, TRANS("Choose dir"), TRANS("Don't save logs"), TRANS("Cancel"));
         aw->enterModalState (true, juce::ModalCallbackFunction::create ([aw] (int res)
                                                                   {
                                                                       if (res == 1)
