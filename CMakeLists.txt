@@ -66,7 +66,16 @@ option(JUCE_ENABLE_MODULE_SOURCE_GROUPS "Enable Module Source Groups" ON)
 include(cmake/CPM.cmake)
 CPMAddPackage("gh:Neargye/magic_enum#v0.9.7")
 CPMAddPackage("gh:CLIUtils/CLI11@2.6.2")
-CPMAddPackage("gh:nlohmann/json@3.12.0")
+
+# Can't use "gh:nlohmann/json@3.12.0" shorthand.
+# The name of the installed CMake package is 'nlohmann_json',
+# not 'json', so the shorthand breaks CPM_USE_LOCAL_PACKAGES
+# because it tries to "find_package(json ...)", which fails.
+CPMAddPackage(
+    NAME nlohmann_json
+    VERSION 3.12.0
+    GITHUB_REPOSITORY nlohmann/json
+)
 
 # xxHash is used header-only (XXH_INLINE_ALL) for the acceptance-test config hash
 CPMAddPackage(
